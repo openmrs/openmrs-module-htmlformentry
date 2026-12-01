@@ -119,7 +119,7 @@ public class FormEntryContext {
 	
 	private Document obsGroupControlIdsDocument;
 	
-	private Map<String, Set<String>> obsGroupControlIds;
+	private Map<String, Set<String>> obsGroupControlIdsByPath;
 	
 	private HttpSession httpSession;
 	
@@ -1029,11 +1029,11 @@ public class FormEntryContext {
 	 */
 	public Set<String> getObsGroupControlIds(Node node, String path) {
 		Document document = node.getOwnerDocument();
-		if (obsGroupControlIds == null || document != obsGroupControlIdsDocument) {
-			obsGroupControlIds = HtmlFormEntryUtil.getObsGroupControlIds(node);
+		if (obsGroupControlIdsByPath == null || document != obsGroupControlIdsDocument) {
+			obsGroupControlIdsByPath = HtmlFormEntryUtil.getObsGroupControlIds(node);
 			obsGroupControlIdsDocument = document;
 		}
-		Set<String> ret = obsGroupControlIds.get(path);
+		Set<String> ret = obsGroupControlIdsByPath.get(path);
 		return ret != null ? ret : Collections.<String> emptySet();
 	}
 	
