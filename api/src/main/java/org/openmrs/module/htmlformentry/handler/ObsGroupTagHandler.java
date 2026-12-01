@@ -143,11 +143,11 @@ public class ObsGroupTagHandler extends AbstractTagHandler {
 		            (Concept) hiddenAnswer, node)
 		        : ObsGroupComponent.findQuestionsAndAnswersForGroup(parentGroupingConceptId, node);
 		
-		Set<String> formControlIds = session.getContext().getFormControlIds(node);
+		Set<String> obsGroupControlIds = session.getContext().getObsGroupControlIds(node, path);
 		if (session.getContext().isUnmatchedMode()) {
-			return session.getContext().getNextUnmatchedObsGroup(questionsAndAnswers, path, formControlIds);
+			return session.getContext().getNextUnmatchedObsGroup(questionsAndAnswers, path, obsGroupControlIds);
 		} else {
-			return session.getContext().findBestMatchingObsGroup(questionsAndAnswers, path, formControlIds);
+			return session.getContext().findBestMatchingObsGroup(questionsAndAnswers, path, obsGroupControlIds);
 		}
 		
 	}

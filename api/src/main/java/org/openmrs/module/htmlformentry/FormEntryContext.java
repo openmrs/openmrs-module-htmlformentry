@@ -117,9 +117,9 @@ public class FormEntryContext {
 	
 	private boolean guessingInd = false;
 	
-	private Document formControlIdsDocument;
+	private Document obsGroupControlIdsDocument;
 	
-	private Set<String> formControlIds;
+	private Map<String, Set<String>> obsGroupControlIds;
 	
 	private HttpSession httpSession;
 	
@@ -722,16 +722,16 @@ public class FormEntryContext {
 	}
 	
 	/**
-	 * @param formControlIds all control ids in the form, or null if not known; see
-	 *            {@link ObsGroupComponent#supportingRank(List, Set, Set)}
+	 * @param obsGroupControlIds the control ids of the obs in the form's obsgroup tags at this path, or
+	 *            null if not known; see {@link ObsGroupComponent#supportingRank(List, Set, Set)}
 	 */
 	public Obs getNextUnmatchedObsGroup(List<ObsGroupComponent> questionsAndAnswers, String path,
-	        Set<String> formControlIds) {
+	        Set<String> obsGroupControlIds) {
 		Obs ret = null;
 		int unmatchedContenterCount = 0;
 		for (Map.Entry<Obs, Set<Obs>> e : existingObsInGroups.entrySet()) {
 			if (path.equals(ObsGroupComponent.getObsGroupPath(e.getKey()))
-			        && !(ObsGroupComponent.supportingRank(questionsAndAnswers, e.getValue(), formControlIds) < 0) // don't match an obs group if it's explicitly ranked as NOT a match for this obs group (ie has a rank < 0)
+			        && !(ObsGroupComponent.supportingRank(questionsAndAnswers, e.getValue(), obsGroupControlIds) < 0) // don't match an obs group if it's explicitly ranked as NOT a match for this obs group (ie has a rank < 0)
 			) {
 				if (ret == null) {
 					ret = e.getKey();
@@ -775,12 +775,12 @@ public class FormEntryContext {
 	 *
 	 * @param questionsAndAnswers the questions and answered associate with the {@see ObsGroup}
 	 * @param path the depth level of the obsGroup in the xml
-	 * @param formControlIds all control ids in the form, or null if not known; see
-	 *            {@link ObsGroupComponent#supportingRank(List, Set, Set)}
+	 * @param obsGroupControlIds the control ids of the obs in the form's obsgroup tags at this path, or
+	 *            null if not known; see {@link ObsGroupComponent#supportingRank(List, Set, Set)}
 	 * @return the first matching {@see ObsGroup}
 	 */
 	public Obs findBestMatchingObsGroup(List<ObsGroupComponent> questionsAndAnswers, String path,
-	        Set<String> formControlIds) {
+	        Set<String> obsGroupControlIds) {
 		Set<Obs> contenders = new HashSet<Obs>();
 		// first all obsGroups matching parentObs.concept at the right obsGroup hierarchy level in the encounter are
 		// saved as contenders
@@ -798,7 +798,7 @@ public class FormEntryContext {
 			
 			for (Obs parentObs : contenders) {
 				int rank = ObsGroupComponent.supportingRank(questionsAndAnswers, existingObsInGroups.get(parentObs),
-				    formControlIds);
+				    obsGroupControlIds);
 				
 				if (rank > 0) {
 					if (rank > topRanking) {
@@ -1022,16 +1022,19 @@ public class FormEntryContext {
 	
 	/**
 	 * @param node any node of the form being displayed
-	 * @return all control ids in that form, read once per form document
-	 * @see ObsGroupComponent#findControlIdsInForm(Node)
+	 * @param path an obs-group path, see {@link ObsGroupComponent#getObsGroupPath(Node)}
+	 * @return the control ids of the obs in the form's obsgroup tags at that path; read once per form
+	 *         document
+	 * @see HtmlFormEntryUtil#getObsGroupControlIds(Node)
 	 */
-	public Set<String> getFormControlIds(Node node) {
+	public Set<String> getObsGroupControlIds(Node node, String path) {
 		Document document = node.getOwnerDocument();
-		if (formControlIds == null || document != formControlIdsDocument) {
-			formControlIds = ObsGroupComponent.findControlIdsInForm(node);
-			formControlIdsDocument = document;
+		if (obsGroupControlIds == null || document != obsGroupControlIdsDocument) {
+			obsGroupControlIds = HtmlFormEntryUtil.getObsGroupControlIds(node);
+			obsGroupControlIdsDocument = document;
 		}
-		return formControlIds;
+		Set<String> ret = obsGroupControlIds.get(path);
+		return ret != null ? ret : Collections.<String> emptySet();
 	}
 	
 	public boolean isGuessingInd() {

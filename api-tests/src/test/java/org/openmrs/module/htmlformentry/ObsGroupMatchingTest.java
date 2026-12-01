@@ -14,6 +14,8 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
+import static org.openmrs.module.htmlformentry.HtmlFormEntryConstants.FORM_NAMESPACE;
+
 public class ObsGroupMatchingTest extends BaseHtmlFormEntryTest {
 	
 	@Before
@@ -1182,6 +1184,47 @@ public class ObsGroupMatchingTest extends BaseHtmlFormEntryTest {
 			public void testEditedResults(SubmissionResults results) {
 				results.assertNoErrors();
 				assertSavedRows(results.getEncounterCreated(), "Dog", null, "Cat");
+			}
+		}.run();
+	}
+	
+	@Test
+	public void viewObsGroupShouldShowGroupHoldingAFieldSinceMovedOutOfTheGroup() throws Exception {
+		new RegressionTestHelper() {
+			
+			@Override
+			public String getFormName() {
+				return "movedControlId";
+			}
+			
+			@Override
+			public String getFormXml() {
+				return "<htmlform>" + "Date: <encounterDate/> Location: <encounterLocation/> "
+				        + "Provider: <encounterProvider role=\"Provider\"/> "
+				        + "Standalone: <obs conceptId=\"80000\" controlId=\"moved\"/> end of standalone. "
+				        + "<obsgroup groupingConceptId=\"23\">Weight: <obs conceptId=\"5089\"/> end of group.</obsgroup>"
+				        + "<submit/></htmlform>";
+			}
+			
+			@Override
+			public Encounter getEncounterToView() throws Exception {
+				Encounter e = new Encounter();
+				e.setPatient(getPatient());
+				e.setDateCreated(new Date());
+				e.setEncounterDatetime(new Date());
+				// saved when the form still had <obs controlId="moved"> inside the obsgroup
+				Obs group = TestUtil.addObsGroup(e, 23, new Date(), 80000, "Cat", new Date(), 5089, 70, new Date());
+				for (Obs member : group.getGroupMembers()) {
+					if (member.getConcept().getConceptId() == 80000) {
+						member.setFormField(FORM_NAMESPACE, "Some Form.1.0/moved-0");
+					}
+				}
+				return e;
+			}
+			
+			@Override
+			public void testViewingEncounter(Encounter encounter, String html) {
+				TestUtil.assertContains("Weight: <span class=\"value\">70</span> end of group.", html);
 			}
 		}.run();
 	}

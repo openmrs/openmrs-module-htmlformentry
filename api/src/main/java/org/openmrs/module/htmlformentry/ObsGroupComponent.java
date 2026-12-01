@@ -99,18 +99,20 @@ public class ObsGroupComponent {
 	
 	/**
 	 * Ranks how well a saved obs group matches an obsgroup tag. Control ids decide first: a group that
-	 * shares a control id with the tag is a match (1000), and a group whose control ids all belong to
-	 * other tags of the form is not (-1000). Otherwise (no control ids, or only ones the form no longer
-	 * has) the group is ranked by its concepts and answers.
+	 * shares a control id with the tag is a match (1000), and a group whose known control ids belong only
+	 * to other obsgroup tags at the same obs-group path is not (-1000). Otherwise (no control ids, or
+	 * only ones those tags don't have) the group is ranked by its concepts and answers.
 	 *
 	 * @param obsGroupComponents the questions and answers of the obsgroup tag
 	 * @param obsSet the members of the saved obs group
-	 * @param formControlIds all control ids in the form, or null if not known
+	 * @param obsGroupControlIds the control ids of the {@code <obs>} tags in all obsgroup tags of the
+	 *            form with the same obs-group path (see {@link HtmlFormEntryUtil#getObsGroupControlIds}),
+	 *            or null if not known
 	 * @return the rank, where a higher rank is a better match and a negative rank rules the group out
 	 * @see <a href="https://openmrs.atlassian.net/browse/HTML-898">HTML-898</a>
 	 */
 	public static int supportingRank(List<ObsGroupComponent> obsGroupComponents, Set<Obs> obsSet,
-	        Set<String> formControlIds) {
+	        Set<String> obsGroupControlIds) {
 		Set<String> tagControlIds = new HashSet<String>();
 		for (ObsGroupComponent obsGroupComponent : obsGroupComponents) {
 			if (obsGroupComponent.getControlId() != null) {
@@ -124,7 +126,7 @@ public class ObsGroupComponent {
 				if (tagControlIds.contains(obsControlId)) {
 					return 1000;
 				}
-				if (formControlIds != null && formControlIds.contains(obsControlId)) {
+				if (obsGroupControlIds != null && obsGroupControlIds.contains(obsControlId)) {
 					savedWithOtherTagControlIds = true;
 				}
 			}
@@ -195,31 +197,6 @@ public class ObsGroupComponent {
 			}
 		}
 		return rank;
-	}
-	
-	/**
-	 * @param node any node of the form
-	 * @return the control ids of all tags in the form that the node belongs to
-	 */
-	public static Set<String> findControlIdsInForm(Node node) {
-		Set<String> controlIds = new HashSet<String>();
-		Node root = node.getOwnerDocument() != null ? node.getOwnerDocument() : node;
-		addControlIds(root, controlIds);
-		return controlIds;
-	}
-	
-	private static void addControlIds(Node node, Set<String> controlIds) {
-		NamedNodeMap attrs = node.getAttributes();
-		if (attrs != null) {
-			Node controlId = attrs.getNamedItem("controlId");
-			if (controlId != null && controlId.getNodeValue() != null && !controlId.getNodeValue().isEmpty()) {
-				controlIds.add(controlId.getNodeValue());
-			}
-		}
-		NodeList children = node.getChildNodes();
-		for (int i = 0; i < children.getLength(); ++i) {
-			addControlIds(children.item(i), controlIds);
-		}
 	}
 	
 	public static List<ObsGroupComponent> findQuestionsAndAnswersForGroup(String parentGroupingConceptId, Node node) {
