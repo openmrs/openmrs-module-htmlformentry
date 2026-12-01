@@ -1558,7 +1558,8 @@ public class HtmlFormEntryUtil {
 	 * "my_condition_tag" out of "HtmlFormEntry^MyForm.1.0/my_condition_tag-0"
 	 *
 	 * @param openmrsData The form recordable OpenMRS data object
-	 * @return The control id or null if the form recordable has no form namespace and path set
+	 * @return The control id, or null if the form recordable has no form namespace and path set, or one
+	 *         that is not in that format (e.g. saved by another form engine)
 	 */
 	public static String getControlId(FormRecordable openmrsData) {
 		
@@ -1568,14 +1569,58 @@ public class HtmlFormEntryUtil {
 		}
 		
 		// Get the control id
-		String controlId = openmrsData.getFormFieldPath().split("/")[1];
+		String[] pathParts = openmrsData.getFormFieldPath().split("/");
+		if (pathParts.length < 2) {
+			return null;
+		}
+		String controlId = pathParts[1];
 		String[] controlIdSplitted = controlId.split("-(?!.*-)");
 		
 		// Check if it has a control counter
-		if (NumberUtils.isDigits(controlIdSplitted[1])) {
+		if (controlIdSplitted.length > 1 && NumberUtils.isDigits(controlIdSplitted[1])) {
 			return controlIdSplitted[0];
 		} else {
 			return controlId;
+		}
+	}
+	
+	/**
+	 * Collects the control ids of the {@code <obs>} tags inside {@code <obsgroup>} tags of a form, keyed
+	 * by the obs-group path of their nearest obsgroup tag (see
+	 * {@link ObsGroupComponent#getObsGroupPath(Node)}). Control ids of obs outside any obsgroup, and of
+	 * other tags, are left out.
+	 *
+	 * @param node any node of the form
+	 * @return the control ids by obs-group path
+	 * @see <a href="https://openmrs.atlassian.net/browse/HTML-898">HTML-898</a>
+	 */
+	public static Map<String, Set<String>> getObsGroupControlIds(Node node) {
+		Map<String, Set<String>> ret = new HashMap<String, Set<String>>();
+		Node root = node.getOwnerDocument() != null ? node.getOwnerDocument() : node;
+		addObsGroupControlIds(root, ret);
+		return ret;
+	}
+	
+	private static void addObsGroupControlIds(Node node, Map<String, Set<String>> controlIdsByPath) {
+		if ("obs".equals(node.getNodeName())) {
+			String controlId = getNodeAttribute(node, "controlId", null);
+			Node obsGroup = node.getParentNode();
+			while (obsGroup != null && !"obsgroup".equals(obsGroup.getNodeName())) {
+				obsGroup = obsGroup.getParentNode();
+			}
+			if (StringUtils.isNotEmpty(controlId) && obsGroup != null) {
+				String path = ObsGroupComponent.getObsGroupPath(obsGroup);
+				Set<String> controlIds = controlIdsByPath.get(path);
+				if (controlIds == null) {
+					controlIds = new HashSet<String>();
+					controlIdsByPath.put(path, controlIds);
+				}
+				controlIds.add(controlId);
+			}
+		}
+		NodeList children = node.getChildNodes();
+		for (int i = 0; i < children.getLength(); ++i) {
+			addObsGroupControlIds(children.item(i), controlIdsByPath);
 		}
 	}
 	

@@ -94,6 +94,47 @@ public class ObsGroupComponent {
 	}
 	
 	public static int supportingRank(List<ObsGroupComponent> obsGroupComponents, Set<Obs> obsSet) {
+		return supportingRank(obsGroupComponents, obsSet, null);
+	}
+	
+	/**
+	 * Ranks how well a saved obs group matches an obsgroup tag. Control ids decide first: a group that
+	 * shares a control id with the tag is a match (1000), and a group whose known control ids belong only
+	 * to other obsgroup tags at the same obs-group path is not (-1000). Otherwise (no control ids, or
+	 * only ones those tags don't have) the group is ranked by its concepts and answers.
+	 *
+	 * @param obsGroupComponents the questions and answers of the obsgroup tag
+	 * @param obsSet the members of the saved obs group
+	 * @param obsGroupControlIds the control ids of the {@code <obs>} tags in all obsgroup tags of the
+	 *            form with the same obs-group path (see {@link HtmlFormEntryUtil#getObsGroupControlIds}),
+	 *            or null if not known
+	 * @return the rank, where a higher rank is a better match and a negative rank rules the group out
+	 * @see <a href="https://openmrs.atlassian.net/browse/HTML-898">HTML-898</a>
+	 */
+	public static int supportingRank(List<ObsGroupComponent> obsGroupComponents, Set<Obs> obsSet,
+	        Set<String> obsGroupControlIds) {
+		Set<String> tagControlIds = new HashSet<String>();
+		for (ObsGroupComponent obsGroupComponent : obsGroupComponents) {
+			if (obsGroupComponent.getControlId() != null) {
+				tagControlIds.add(obsGroupComponent.getControlId());
+			}
+		}
+		boolean savedWithOtherTagControlIds = false;
+		for (Obs obs : obsSet) {
+			String obsControlId = HtmlFormEntryUtil.getControlId(obs);
+			if (obsControlId != null) {
+				if (tagControlIds.contains(obsControlId)) {
+					return 1000;
+				}
+				if (obsGroupControlIds != null && obsGroupControlIds.contains(obsControlId)) {
+					savedWithOtherTagControlIds = true;
+				}
+			}
+		}
+		if (savedWithOtherTagControlIds) {
+			return -1000;
+		}
+		
 		int rank = 0;
 		
 		// iterate through all obs in the set
@@ -102,12 +143,6 @@ public class ObsGroupComponent {
 			
 			// iterate though all form obs elements for obs group we are testing for a match against
 			for (ObsGroupComponent obsGroupComponent : obsGroupComponents) {
-				
-				// if any one of the obs group components have a control id, and it matches the obs control id, just return 1000 to force a match
-				if (obsGroupComponent.getControlId() != null
-				        && obsGroupComponent.getControlId().equals(HtmlFormEntryUtil.getControlId(obs))) {
-					return 1000;
-				}
 				
 				Concept groupComponentQuestion = obsGroupComponent.getQuestion();
 				if (groupComponentQuestion == null) {

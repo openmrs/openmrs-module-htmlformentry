@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Handles the {@code <obsGroup>} tag
@@ -142,10 +143,11 @@ public class ObsGroupTagHandler extends AbstractTagHandler {
 		            (Concept) hiddenAnswer, node)
 		        : ObsGroupComponent.findQuestionsAndAnswersForGroup(parentGroupingConceptId, node);
 		
+		Set<String> obsGroupControlIds = session.getContext().getObsGroupControlIds(node, path);
 		if (session.getContext().isUnmatchedMode()) {
-			return session.getContext().getNextUnmatchedObsGroup(questionsAndAnswers, path);
+			return session.getContext().getNextUnmatchedObsGroup(questionsAndAnswers, path, obsGroupControlIds);
 		} else {
-			return session.getContext().findBestMatchingObsGroup(questionsAndAnswers, path);
+			return session.getContext().findBestMatchingObsGroup(questionsAndAnswers, path, obsGroupControlIds);
 		}
 		
 	}

@@ -11,12 +11,18 @@ import org.openmrs.api.ProviderService;
 import org.openmrs.api.context.Context;
 import org.openmrs.module.htmlformentry.element.ProviderStub;
 import org.openmrs.module.htmlformentry.util.MatchMode;
+import org.w3c.dom.Document;
 
 import java.sql.Timestamp;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static org.hamcrest.CoreMatchers.hasItem;
 import static org.hamcrest.CoreMatchers.is;
@@ -217,6 +223,39 @@ public class HtmlFormEntryUtilTest extends BaseHtmlFormEntryTest {
 		Assert.assertEquals("my-condition-tag", controlId);
 	}
 	
+	@Test
+	public void getControlId_shouldReturnNullWhenFormFieldPathHasNoControlIdSegment() {
+		// e.g. as saved by the O3 form engine
+		Obs observation = new Obs();
+		observation.setFormField("rfe-forms", "fieldId");
+
+		Assert.assertNull(getControlId(observation));
+	}
+
+	@Test
+	public void getControlId_shouldReturnControlIdWhenItHasNoDash() {
+		Obs observation = new Obs();
+		observation.setFormField(FORM_NAMESPACE, "MyForm.1.0/mycontrolid");
+
+		Assert.assertEquals("mycontrolid", getControlId(observation));
+	}
+
+	@Test
+	public void getObsGroupControlIds_shouldReturnControlIdsOfObsTagsKeyedByObsGroupPath() throws Exception {
+		Document doc = HtmlFormEntryUtil.stringToDocument("<htmlform>" + "<obs conceptId=\"80000\" controlId=\"outside\"/>"
+		        + "<obsgroup groupingConceptId=\"23\">" + "<obs conceptId=\"80000\" controlId=\"a\"/>"
+		        + "<obs conceptId=\"80000\"/>" + "<span controlId=\"notAnObs\"/>"
+		        + "<obsgroup groupingConceptId=\"7\"><obs conceptId=\"80000\" controlId=\"inner\"/></obsgroup>"
+		        + "</obsgroup>" + "<obsgroup groupingConceptId=\"23\"><obs conceptId=\"80000\" controlId=\"b\"/></obsgroup>"
+		        + "</htmlform>");
+
+		Map<String, Set<String>> controlIds = HtmlFormEntryUtil.getObsGroupControlIds(doc);
+
+		Assert.assertEquals(2, controlIds.size());
+		Assert.assertEquals(new HashSet<String>(Arrays.asList("a", "b")), controlIds.get("/23"));
+		Assert.assertEquals(Collections.singleton("inner"), controlIds.get("/23/7"));
+	}
+
 	@Test
 	public void getControlId_shouldReturnControlIdWhenNoControlCounter() {
 		// Prepare parameters

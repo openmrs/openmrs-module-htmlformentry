@@ -1,0 +1,16 @@
+<htmlform>
+    Date: <encounterDate/>
+    Location: <encounterLocation/>
+    Provider: <encounterProvider role="Provider"/>
+    <repeat>
+        <template>
+            <obsgroup groupingConceptId="23" hiddenConceptId="50000" hiddenAnswer="{row}">
+                Row {row}: <obs conceptId="80000" controlId="row-value-{row}"/> end of row {row}.
+            </obsgroup>
+        </template>
+        <render row="1"/>
+        <render row="2"/>
+        <render row="3"/>
+    </repeat>
+    <submit/>
+</htmlform>
