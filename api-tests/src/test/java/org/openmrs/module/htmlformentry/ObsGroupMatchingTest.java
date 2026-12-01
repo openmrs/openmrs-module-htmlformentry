@@ -4,9 +4,15 @@ import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
 import org.openmrs.Encounter;
+import org.openmrs.Obs;
 import org.openmrs.api.context.Context;
+import org.springframework.mock.web.MockHttpServletRequest;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
+import java.util.List;
+import java.util.Map;
 
 public class ObsGroupMatchingTest extends BaseHtmlFormEntryTest {
 	
@@ -1078,6 +1084,173 @@ public class ObsGroupMatchingTest extends BaseHtmlFormEntryTest {
 			}
 			
 		}.run();
+	}
+
+	// HTML-898: rows of a repeated obsgroup that differ only by a numeric hidden answer are matched by controlId
+	
+	@Test
+	public void viewObsGroupRepeatWithControlIdsShouldShowLaterRowInItsOwnRow() throws Exception {
+		new ControlIdRepeatTestHelper() {
+			
+			@Override
+			void enterRows(MockHttpServletRequest request, Map<String, String> widgets) {
+				request.addParameter(widgets.get("Row 3:"), "Cat");
+			}
+			
+			@Override
+			public boolean doViewEncounter() {
+				return true;
+			}
+			
+			@Override
+			public void testViewingEncounter(Encounter encounter, String html) {
+				assertViewedRows(html, null, null, "Cat");
+			}
+		}.run();
+	}
+	
+	@Test
+	public void viewObsGroupRepeatWithControlIdsShouldShowNonAdjacentRowsInTheirOwnRows() throws Exception {
+		new ControlIdRepeatTestHelper() {
+			
+			@Override
+			void enterRows(MockHttpServletRequest request, Map<String, String> widgets) {
+				request.addParameter(widgets.get("Row 1:"), "Dog");
+				request.addParameter(widgets.get("Row 3:"), "Cat");
+			}
+			
+			@Override
+			public boolean doViewEncounter() {
+				return true;
+			}
+			
+			@Override
+			public void testViewingEncounter(Encounter encounter, String html) {
+				assertViewedRows(html, "Dog", null, "Cat");
+			}
+		}.run();
+	}
+	
+	@Test
+	public void editObsGroupRepeatWithControlIdsShouldShowAndResaveLaterRowUnchanged() throws Exception {
+		new ControlIdRepeatTestHelper() {
+			
+			@Override
+			void enterRows(MockHttpServletRequest request, Map<String, String> widgets) {
+				request.addParameter(widgets.get("Row 3:"), "Cat");
+			}
+			
+			@Override
+			public boolean doEditEncounter() {
+				return true;
+			}
+			
+			@Override
+			public void testEditFormHtml(String html) {
+				TestUtil.assertContains("Row 1:\\s*<input(?![^>]*value=)[^>]*>", html);
+				TestUtil.assertContains("Row 3:\\s*<input[^>]*value=\"Cat\"", html);
+			}
+			
+			@Override
+			public void testEditedResults(SubmissionResults results) {
+				results.assertNoErrors();
+				assertSavedRows(results.getEncounterCreated(), null, null, "Cat");
+			}
+		}.run();
+	}
+	
+	@Test
+	public void editObsGroupRepeatWithControlIdsShouldSaveNewEarlierRowInItsOwnGroup() throws Exception {
+		new ControlIdRepeatTestHelper() {
+			
+			@Override
+			void enterRows(MockHttpServletRequest request, Map<String, String> widgets) {
+				request.addParameter(widgets.get("Row 3:"), "Cat");
+			}
+			
+			@Override
+			public boolean doEditEncounter() {
+				return true;
+			}
+			
+			@Override
+			public void setupEditRequest(MockHttpServletRequest request, Map<String, String> widgets) {
+				request.setParameter(widgets.get("Row 1:"), "Dog");
+			}
+			
+			@Override
+			public void testEditedResults(SubmissionResults results) {
+				results.assertNoErrors();
+				assertSavedRows(results.getEncounterCreated(), "Dog", null, "Cat");
+			}
+		}.run();
+	}
+	
+	private abstract class ControlIdRepeatTestHelper extends RegressionTestHelper {
+		
+		@Override
+		public String getFormName() {
+			return "obsGroupRepeatWithHiddenNumericAndControlIds";
+		}
+		
+		@Override
+		public String[] widgetLabels() {
+			return new String[] { "Date:", "Location:", "Provider:", "Row 1:", "Row 2:", "Row 3:" };
+		}
+		
+		@Override
+		public String[] widgetLabelsForEdit() {
+			return widgetLabels();
+		}
+		
+		@Override
+		public void setupRequest(MockHttpServletRequest request, Map<String, String> widgets) {
+			request.addParameter(widgets.get("Date:"), dateAsString(new Date()));
+			request.addParameter(widgets.get("Location:"), "2");
+			request.addParameter(widgets.get("Provider:"), "502");
+			enterRows(request, widgets);
+		}
+		
+		abstract void enterRows(MockHttpServletRequest request, Map<String, String> widgets);
+	}
+	
+	private void assertViewedRows(String html, String... rowValues) {
+		for (int row = 1; row <= rowValues.length; row++) {
+			String value = rowValues[row - 1] == null ? "" : rowValues[row - 1];
+			TestUtil.assertFuzzyContains("Row " + row + ": " + value + " end of row " + row, html);
+		}
+	}
+	
+	/**
+	 * Checks that each saved group holds exactly one hidden row number and the value entered in that row
+	 */
+	private void assertSavedRows(Encounter encounter, String... rowValues) {
+		List<String> expected = new ArrayList<String>();
+		for (int row = 1; row <= rowValues.length; row++) {
+			if (rowValues[row - 1] != null) {
+				expected.add(row + "=" + rowValues[row - 1]);
+			}
+		}
+		List<String> actual = new ArrayList<String>();
+		for (Obs group : encounter.getObsAtTopLevel(false)) {
+			if (group.getConcept().getConceptId() != 23) {
+				continue;
+			}
+			List<Double> hiddenValues = new ArrayList<Double>();
+			List<String> values = new ArrayList<String>();
+			for (Obs member : group.getGroupMembers(false)) {
+				if (member.getConcept().getConceptId() == 50000) {
+					hiddenValues.add(member.getValueNumeric());
+				} else if (member.getConcept().getConceptId() == 80000) {
+					values.add(member.getValueText());
+				}
+			}
+			Assert.assertEquals("hidden row numbers in group " + group, 1, hiddenValues.size());
+			Assert.assertEquals("values in group " + group, 1, values.size());
+			actual.add(hiddenValues.get(0).intValue() + "=" + values.get(0));
+		}
+		Collections.sort(actual);
+		Assert.assertEquals(expected, actual);
 	}
 	
 }

@@ -22,6 +22,8 @@ import org.openmrs.module.htmlformentry.widget.ErrorWidget;
 import org.openmrs.module.htmlformentry.widget.Widget;
 import org.openmrs.util.LocaleUtility;
 import org.openmrs.util.OpenmrsUtil;
+import org.w3c.dom.Document;
+import org.w3c.dom.Node;
 
 import javax.servlet.http.HttpSession;
 import java.util.ArrayList;
@@ -114,6 +116,10 @@ public class FormEntryContext {
 	private boolean unmatchedMode = false;
 	
 	private boolean guessingInd = false;
+	
+	private Document formControlIdsDocument;
+	
+	private Set<String> formControlIds;
 	
 	private HttpSession httpSession;
 	
@@ -712,11 +718,20 @@ public class FormEntryContext {
 	}
 	
 	public Obs getNextUnmatchedObsGroup(List<ObsGroupComponent> questionsAndAnswers, String path) {
+		return getNextUnmatchedObsGroup(questionsAndAnswers, path, null);
+	}
+	
+	/**
+	 * @param formControlIds all control ids in the form, or null if not known; see
+	 *            {@link ObsGroupComponent#supportingRank(List, Set, Set)}
+	 */
+	public Obs getNextUnmatchedObsGroup(List<ObsGroupComponent> questionsAndAnswers, String path,
+	        Set<String> formControlIds) {
 		Obs ret = null;
 		int unmatchedContenterCount = 0;
 		for (Map.Entry<Obs, Set<Obs>> e : existingObsInGroups.entrySet()) {
 			if (path.equals(ObsGroupComponent.getObsGroupPath(e.getKey()))
-			        && !(ObsGroupComponent.supportingRank(questionsAndAnswers, e.getValue()) < 0) // don't match an obs group if it's explicitly ranked as NOT a match for this obs group (ie has a rank < 0)
+			        && !(ObsGroupComponent.supportingRank(questionsAndAnswers, e.getValue(), formControlIds) < 0) // don't match an obs group if it's explicitly ranked as NOT a match for this obs group (ie has a rank < 0)
 			) {
 				if (ret == null) {
 					ret = e.getKey();
@@ -752,6 +767,20 @@ public class FormEntryContext {
 	 * @return the first matching {@see ObsGroup}
 	 */
 	public Obs findBestMatchingObsGroup(List<ObsGroupComponent> questionsAndAnswers, String path) {
+		return findBestMatchingObsGroup(questionsAndAnswers, path, null);
+	}
+	
+	/**
+	 * Finds the best matching obsGroup at the right obsGroup hierarchy level
+	 *
+	 * @param questionsAndAnswers the questions and answered associate with the {@see ObsGroup}
+	 * @param path the depth level of the obsGroup in the xml
+	 * @param formControlIds all control ids in the form, or null if not known; see
+	 *            {@link ObsGroupComponent#supportingRank(List, Set, Set)}
+	 * @return the first matching {@see ObsGroup}
+	 */
+	public Obs findBestMatchingObsGroup(List<ObsGroupComponent> questionsAndAnswers, String path,
+	        Set<String> formControlIds) {
 		Set<Obs> contenders = new HashSet<Obs>();
 		// first all obsGroups matching parentObs.concept at the right obsGroup hierarchy level in the encounter are
 		// saved as contenders
@@ -768,7 +797,8 @@ public class FormEntryContext {
 			int topRanking = 0;
 			
 			for (Obs parentObs : contenders) {
-				int rank = ObsGroupComponent.supportingRank(questionsAndAnswers, existingObsInGroups.get(parentObs));
+				int rank = ObsGroupComponent.supportingRank(questionsAndAnswers, existingObsInGroups.get(parentObs),
+				    formControlIds);
 				
 				if (rank > 0) {
 					if (rank > topRanking) {
@@ -988,6 +1018,20 @@ public class FormEntryContext {
 	 */
 	public void setDefaultLocation(Location defaultLocation) {
 		this.defaultLocation = defaultLocation;
+	}
+	
+	/**
+	 * @param node any node of the form being displayed
+	 * @return all control ids in that form, read once per form document
+	 * @see ObsGroupComponent#findControlIdsInForm(Node)
+	 */
+	public Set<String> getFormControlIds(Node node) {
+		Document document = node.getOwnerDocument();
+		if (formControlIds == null || document != formControlIdsDocument) {
+			formControlIds = ObsGroupComponent.findControlIdsInForm(node);
+			formControlIdsDocument = document;
+		}
+		return formControlIds;
 	}
 	
 	public boolean isGuessingInd() {
