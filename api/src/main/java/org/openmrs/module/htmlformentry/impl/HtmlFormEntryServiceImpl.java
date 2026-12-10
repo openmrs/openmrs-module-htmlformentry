@@ -572,14 +572,14 @@ public class HtmlFormEntryServiceImpl extends BaseOpenmrsService implements Html
 	}
 	
 	@Override
-	@Transactional
+	@Transactional(rollbackFor = Exception.class)
 	public void applyActions(FormEntrySession session) throws BadFormDesignException {
 		// Wrapped in a transactional service method such that actions in it either pass or fail together. See TRUNK-3572
 		session.applyActions();
 	}
 	
 	@Override
-	@Transactional
+	@Transactional(rollbackFor = Exception.class)
 	public void reprocessArchivedForm(String argument, boolean isPath) throws Exception {
 		SerializableFormObject formObject;
 		if (isPath) {
@@ -594,7 +594,7 @@ public class HtmlFormEntryServiceImpl extends BaseOpenmrsService implements Html
 	}
 	
 	@Override
-	@Transactional
+	@Transactional(rollbackFor = Exception.class)
 	public void reprocessArchivedForm(String path) throws Exception {
 		reprocessArchivedForm(path, true);
 	}
