@@ -579,7 +579,7 @@ public class HtmlFormEntryServiceImpl extends BaseOpenmrsService implements Html
 	}
 	
 	@Override
-	@Transactional
+	@Transactional(rollbackFor = Exception.class)
 	public void reprocessArchivedForm(String argument, boolean isPath) throws Exception {
 		SerializableFormObject formObject;
 		if (isPath) {
@@ -594,7 +594,7 @@ public class HtmlFormEntryServiceImpl extends BaseOpenmrsService implements Html
 	}
 	
 	@Override
-	@Transactional
+	@Transactional(rollbackFor = Exception.class)
 	public void reprocessArchivedForm(String path) throws Exception {
 		reprocessArchivedForm(path, true);
 	}

@@ -15,17 +15,24 @@ import org.openmrs.api.context.Context;
 import org.openmrs.customdatatype.datatype.FreeTextDatatype;
 import org.openmrs.customdatatype.datatype.RegexValidatedTextDatatype;
 import org.openmrs.module.htmlformentry.element.PersonStub;
+import org.openmrs.serialization.SimpleXStreamSerializer;
 import org.openmrs.test.Verifies;
 import org.openmrs.util.OpenmrsClassLoader;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 
@@ -36,6 +43,9 @@ public class HtmlFormEntryServiceTest extends BaseHtmlFormEntryTest {
 	
 	@Autowired
 	FormService formService;
+	
+	@Autowired
+	private PlatformTransactionManager transactionManager;
 	
 	@Before
 	public void before() throws Exception {
@@ -120,6 +130,51 @@ public class HtmlFormEntryServiceTest extends BaseHtmlFormEntryTest {
 		int newNoEnc = encService.getEncountersByPatient(patient).size();
 		
 		Assert.assertEquals(noEnc + 1, newNoEnc);
+	}
+	
+	/**
+	 * HTML-899: applyActions rolls back on checked exceptions, so when reprocessArchivedForm starts the
+	 * transaction itself (the caller is not in one), it must roll back on them too. Otherwise Spring tries to
+	 * commit the transaction applyActions marked rollback-only and the caller gets an
+	 * UnexpectedRollbackException instead of the BadFormDesignException.
+	 */
+	@Test
+	public void reprocessArchivedForm_shouldThrowTheBadFormDesignExceptionWhenCalledOutsideATransaction()
+	        throws Exception {
+		// a form without an encounterDate tag leaves the encounter without a date, so FormEntrySession.applyActions
+		// throws a BadFormDesignException
+		Map<String, String[]> parameters = new HashMap<>();
+		parameters.put("w1", new String[] { "2" }); // encounterLocation: Xanadu
+		Patient patient = Context.getPatientService().getPatientByUuid("da7f524f-27ce-4bb2-86d6-6d1d05312bd5");
+		SerializableFormObject formObject = new SerializableFormObject(
+		        "<htmlform><encounterLocation/></htmlform>", parameters, null, patient.getUuid(), null, 1);
+		String archivedForm = Context.getSerializationService().getSerializer(SimpleXStreamSerializer.class)
+		        .serialize(formObject);
+		int encountersBefore = Context.getEncounterService().getEncountersByPatient(patient).size();
+		
+		// reprocessArchivedForm runs outside the test's transaction, so it only sees committed data (the form and
+		// the serializer whitelist come from the dataset loaded in before()); deleteAllData() cleans up
+		getConnection().commit();
+		try {
+			// suspend the test's transaction, so that reprocessArchivedForm starts and completes its own
+			TransactionTemplate outsideATransaction = new TransactionTemplate(transactionManager);
+			outsideATransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
+			Exception thrown = outsideATransaction.execute(status -> {
+				try {
+					htmlFormEntryService.reprocessArchivedForm(archivedForm, false);
+					return null;
+				}
+				catch (Exception e) {
+					return e;
+				}
+			});
+			
+			assertThat(thrown, instanceOf(BadFormDesignException.class));
+			assertThat(Context.getEncounterService().getEncountersByPatient(patient).size(), equalTo(encountersBefore));
+		}
+		finally {
+			deleteAllData();
+		}
 	}
 	
 	@Test
