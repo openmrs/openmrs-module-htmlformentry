@@ -58,4 +58,43 @@ public class HtmlFormEntryServiceComponentTest extends BaseHtmlFormEntryTest {
 		        .getResource(sessionFactory);
 		assertThat("the failed save is rolled back", sessionHolder.isRollbackOnly(), is(true));
 	}
+
+	/**
+	 * HTML-900: calling FormEntrySession.applyActions() directly must run inside a transaction too,
+	 * so a failure in a post-submission action (after the encounter has been saved) marks the
+	 * transaction for rollback.
+	 */
+	@Test
+	public void formEntrySessionApplyActions_shouldRollBackWhenPostSubmissionActionThrows() throws Exception {
+		Patient patient = Context.getPatientService().getPatient(2);
+		HtmlForm htmlForm = new HtmlForm();
+		htmlForm.setXmlData("<htmlform></htmlform>");
+		htmlForm.setForm(new Form(1));
+		htmlForm.setDateCreated(new Date());
+		FormEntrySession session = new FormEntrySession(patient, htmlForm, new MockHttpSession());
+		session.prepareForSubmit();
+		Encounter encounter = session.getEncounter();
+		encounter.setPatient(patient);
+		encounter.setEncounterDatetime(new Date());
+		encounter.setLocation(Context.getLocationService().getLocation(1));
+		encounter.setEncounterType(Context.getEncounterService().getEncounterType(1));
+		session.getSubmissionActions().addCustomFormSubmissionAction(s -> {
+			if (s.getEncounter().getEncounterId() == null) {
+				throw new AssertionError("expected encounter to be saved before post-submission actions run");
+			}
+			throw new IllegalStateException("post-submission failure");
+		});
+		
+		try {
+			session.applyActions();
+			fail("expected an IllegalStateException");
+		}
+		catch (IllegalStateException e) {
+			// expected
+		}
+		
+		ResourceHolderSupport sessionHolder = (ResourceHolderSupport) TransactionSynchronizationManager
+		        .getResource(sessionFactory);
+		assertThat("the failed save is rolled back", sessionHolder.isRollbackOnly(), is(true));
+	}
 }
