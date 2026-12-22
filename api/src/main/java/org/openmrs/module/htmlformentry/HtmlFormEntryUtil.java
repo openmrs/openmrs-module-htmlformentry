@@ -1891,6 +1891,17 @@ public class HtmlFormEntryUtil {
 				}
 			}
 			
+			// refuse before voiding anything if a dispensed drug order would be voided
+			for (Order o : e.getOrders()) {
+				if (!o.isVoided() && hasNonVoidedMedicationDispense(o)) {
+					for (Order oMatched : matchedOrders) {
+						if (o.equals(replacementOrders.get(oMatched))) {
+							throw new APIException("htmlformentry.orders.dispensedCannotEdit", new Object[0]);
+						}
+					}
+				}
+			}
+			
 			for (Obs o : e.getAllObs(false)) { //ignore voided obs
 				boolean matched = false;
 				for (Obs oMatched : matchedObs) {
