@@ -15,6 +15,8 @@ import org.openmrs.ConceptNameTag;
 import org.openmrs.ConceptReferenceTerm;
 import org.openmrs.Drug;
 import org.openmrs.DrugOrder;
+import org.openmrs.api.APIException;
+import org.openmrs.MedicationDispense;
 import org.openmrs.Encounter;
 import org.openmrs.EncounterType;
 import org.openmrs.Form;
@@ -597,6 +599,88 @@ public class HtmlFormEntryUtilTest extends BaseHtmlFormEntryTest {
 		for (Obs o : e.getAllObs(true)) {
 			Assert.assertTrue(o.getVoidReason().equals("test void reason"));
 		}
+	}
+	
+	@Test
+	public void voidEncounterByHtmlFormSchema_shouldFailAndVoidNothingIfAMatchedDrugOrderHasBeenDispensed() throws Exception {
+		Encounter e = saveEncounterWithMatchedObsAndDrugOrder();
+		DrugOrder order = (DrugOrder) e.getOrders().iterator().next();
+		dispense(order);
+		
+		try {
+			HtmlFormEntryUtil.voidEncounterByHtmlFormSchema(e, buildVoidTestHtmlForm(), "test void reason");
+			Assert.fail("Expected an APIException");
+		}
+		catch (APIException ex) {
+			Assert.assertEquals(Context.getMessageSourceService().getMessage("htmlformentry.orders.dispensedCannotEdit"),
+			    ex.getMessage());
+		}
+		
+		Assert.assertFalse(e.isVoided());
+		Assert.assertFalse(order.isVoided());
+		for (Obs o : e.getAllObs(true)) {
+			Assert.assertFalse(o.isVoided());
+		}
+	}
+	
+	@Test
+	public void voidEncounterByHtmlFormSchema_shouldVoidAMatchedDrugOrderWhoseDispensesAreAllVoided() throws Exception {
+		Encounter e = saveEncounterWithMatchedObsAndDrugOrder();
+		DrugOrder order = (DrugOrder) e.getOrders().iterator().next();
+		Context.getMedicationDispenseService().voidMedicationDispense(dispense(order), "entered in error");
+		
+		HtmlFormEntryUtil.voidEncounterByHtmlFormSchema(e, buildVoidTestHtmlForm(), "test void reason");
+		
+		Assert.assertTrue(e.isVoided());
+		Assert.assertTrue(order.isVoided());
+	}
+	
+	private Encounter saveEncounterWithMatchedObsAndDrugOrder() throws Exception {
+		Encounter e = new Encounter();
+		e.setPatient(Context.getPatientService().getPatient(2));
+		Date date = Context.getDateFormat().parse("01/02/2003");
+		e.setDateCreated(new Date());
+		e.setEncounterDatetime(date);
+		e.setEncounterType(Context.getEncounterService().getEncounterType(1));
+		e.setLocation(Context.getLocationService().getLocation(2));
+		e.addProvider(Context.getEncounterService().getEncounterRole(1), Context.getProviderService().getProvider(1));
+		TestUtil.addObs(e, 5497, 1500, date); //a matching obs
+		
+		DrugOrder dor = new DrugOrder();
+		dor.setDrug(Context.getConceptService().getDrug(3));
+		dor.setDateActivated(new Date());
+		dor.setCareSetting(Context.getOrderService().getCareSettingByName("INPATIENT"));
+		dor.setOrderType(Context.getOrderService().getOrderType(1));
+		dor.setPatient(Context.getPatientService().getPatient(2));
+		dor.setOrderer(Context.getProviderService().getProvider(1));
+		dor.setCreator(Context.getUserService().getUser(1));
+		dor.setDateCreated(new Date());
+		dor.setDosingType(FreeTextDosingInstructions.class);
+		dor.setDosingInstructions("Test Drug Order");
+		e.addOrder(dor);
+		
+		return Context.getEncounterService().saveEncounter(e);
+	}
+	
+	private HtmlForm buildVoidTestHtmlForm() throws Exception {
+		Form form = new Form();
+		HtmlForm htmlform = new HtmlForm();
+		htmlform.setForm(form);
+		form.setEncounterType(new EncounterType());
+		htmlform.setDateChanged(new Date());
+		htmlform.setXmlData(new TestUtil().loadXmlFromFile(
+		    "org/openmrs/module/htmlformentry/include/returnSectionsAndConceptsInSectionsTestFormWithGroups.xml"));
+		return htmlform;
+	}
+	
+	private MedicationDispense dispense(DrugOrder order) {
+		MedicationDispense dispense = new MedicationDispense();
+		dispense.setPatient(order.getPatient());
+		dispense.setConcept(order.getConcept());
+		dispense.setDrug(order.getDrug());
+		dispense.setDrugOrder(order);
+		dispense.setStatus(Context.getConceptService().getConcept(556));
+		return Context.getMedicationDispenseService().saveMedicationDispense(dispense);
 	}
 	
 	@Test
