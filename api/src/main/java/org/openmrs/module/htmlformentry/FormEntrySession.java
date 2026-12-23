@@ -75,7 +75,7 @@ import java.util.Set;
  * 	if (validationErrors.size() == 0) {
  * 		session.prepareForSubmit();
  * 		session.getSubmissionController().handleFormSubmission(session, request);
- * 		session.applyActions();
+ * 		HtmlFormEntryUtil.getService().applyActions(session);
  *     } else {
  * 		// display errors
  * 		// redisplay form
@@ -481,13 +481,26 @@ public class FormEntrySession {
 	
 	/**
 	 * Applies all the actions associated with a form submission--that is, create/update any Persons,
-	 * Encounters, and Obs in the database as necessary, and enroll Patient in any programs as needed
+	 * Encounters, and Obs in the database as necessary, and enroll Patient in any programs as needed,
+	 * inside a single transaction via {@link HtmlFormEntryService#applyActions(FormEntrySession)}.
+	 *
+	 * @throws BadFormDesignException
+	 */
+	public void applyActions() throws BadFormDesignException {
+		HtmlFormEntryUtil.getService().applyActions(this);
+	}
+	
+	/**
+	 * Internal method called by {@link HtmlFormEntryService#applyActions(FormEntrySession)} to
+	 * execute all form submission actions inside an active transaction. External callers should use
+	 * {@link HtmlFormEntryService#applyActions(FormEntrySession)} or {@link #applyActions()}
+	 * instead.
 	 * <p/>
 	 * TODO: This requires that...
 	 *
 	 * @throws BadFormDesignException
 	 */
-	public void applyActions() throws BadFormDesignException {
+	public void applyActionsWithoutTransaction() throws BadFormDesignException {
 		// if any encounter to be created by this form is missing a required field, throw an error
 		// (If there's a widget but it was left blank, that would have been caught earlier--this
 		// is for when there was no widget in the first place.)
