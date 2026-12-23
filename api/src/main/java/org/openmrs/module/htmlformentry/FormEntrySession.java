@@ -500,7 +500,7 @@ public class FormEntrySession {
 	 *
 	 * @throws BadFormDesignException
 	 */
-	public void applyActionsInternal() throws BadFormDesignException {
+	public void applyActionsWithoutTransaction() throws BadFormDesignException {
 		// if any encounter to be created by this form is missing a required field, throw an error
 		// (If there's a widget but it was left blank, that would have been caught earlier--this
 		// is for when there was no widget in the first place.)
