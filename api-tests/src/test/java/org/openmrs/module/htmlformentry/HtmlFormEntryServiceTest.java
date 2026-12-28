@@ -21,6 +21,8 @@ import org.openmrs.serialization.SimpleXStreamSerializer;
 import org.openmrs.test.Verifies;
 import org.openmrs.util.OpenmrsClassLoader;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -205,6 +207,75 @@ public class HtmlFormEntryServiceTest extends BaseHtmlFormEntryTest {
 			assertThat(thrown, instanceOf(BadFormDesignException.class));
 			Context.clearSession();
 			assertThat(Context.getEncounterService().getEncountersByPatient(patient).size(), equalTo(encountersBefore));
+		}
+		finally {
+			deleteAllData();
+		}
+	}
+	
+	/**
+	 * HTML-900: calling FormEntrySession.applyActions() directly outside any caller transaction must
+	 * still execute in a single transaction, succeed when nothing throws, and roll back when a
+	 * post-submission action throws.
+	 */
+	@Test
+	public void formEntrySessionApplyActions_shouldRunInATransactionAndRollBackWhenCalledOutsideATransaction()
+	        throws Exception {
+		Patient patient = Context.getPatientService().getPatientByUuid("da7f524f-27ce-4bb2-86d6-6d1d05312bd5");
+		HtmlForm failingForm = new HtmlForm();
+		failingForm.setXmlData("<htmlform><encounterDate/><encounterLocation/><postSubmissionAction class=\""
+		        + BadFormDesignSubmissionAction.class.getName() + "\"/></htmlform>");
+		failingForm.setForm(formService.getForm(1));
+		failingForm.setDateCreated(new Date());
+		MockHttpServletRequest request = new MockHttpServletRequest();
+		request.addParameter("w1", "2020-01-01");
+		request.addParameter("w3", "2");
+		int encountersBefore = Context.getEncounterService().getEncountersByPatient(patient).size();
+		
+		getConnection().commit();
+		try {
+			TransactionTemplate outsideATransaction = new TransactionTemplate(transactionManager);
+			outsideATransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
+			
+			Exception thrown = outsideATransaction.execute(status -> {
+				try {
+					FormEntrySession session = new FormEntrySession(patient, failingForm, new MockHttpSession());
+					session.getHtmlToDisplay();
+					session.prepareForSubmit();
+					session.getSubmissionController().handleFormSubmission(session, request);
+					session.applyActions();
+					return null;
+				}
+				catch (Exception e) {
+					return e;
+				}
+			});
+			
+			assertThat(thrown, instanceOf(BadFormDesignException.class));
+			Context.clearSession();
+			assertThat(Context.getEncounterService().getEncountersByPatient(patient).size(), equalTo(encountersBefore));
+			
+			HtmlForm validForm = new HtmlForm();
+			validForm.setXmlData("<htmlform><encounterDate/><encounterLocation/></htmlform>");
+			validForm.setForm(formService.getForm(1));
+			validForm.setDateCreated(new Date());
+			Exception successResult = outsideATransaction.execute(status -> {
+				try {
+					FormEntrySession session = new FormEntrySession(patient, validForm, new MockHttpSession());
+					session.getHtmlToDisplay();
+					session.prepareForSubmit();
+					session.getSubmissionController().handleFormSubmission(session, request);
+					session.applyActions();
+					return null;
+				}
+				catch (Exception e) {
+					return e;
+				}
+			});
+			
+			assertThat(successResult, nullValue());
+			Context.clearSession();
+			assertThat(Context.getEncounterService().getEncountersByPatient(patient).size(), equalTo(encountersBefore + 1));
 		}
 		finally {
 			deleteAllData();
